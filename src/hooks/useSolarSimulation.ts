@@ -84,50 +84,55 @@ export const useSolarSimulation = (
   }, [updateSimulation]);
 
   const togglePlay = useCallback(() => {
-    setSimulationState(prev => {
-      const newIsRunning = !prev.isRunning;
-      
-      if (newIsRunning) {
-        const animate = (timestamp: number) => {
-          if (timestamp - lastUpdateRef.current > 50) {
-            setSimulationState(current => {
-              if (!current.isRunning) return current;
-              
-              const newTime = new Date(
-                current.currentTime.getTime() + current.playSpeed * 60000
-              );
-              
-              if (current.sunset && newTime > current.sunset) {
-                return { ...current, isRunning: false };
-              }
-              
-              const solarPos = calculateSolarPosition(newTime, latitude, longitude);
-              const shadows = calculateShadowMatrix(panels, solarPos, terrainData);
-              
-              lastUpdateRef.current = timestamp;
-              
-              return {
-                ...current,
-                currentTime: newTime,
-                solarPosition: solarPos,
-                shadowInfos: shadows
-              };
-            });
-          }
-          
-          animationRef.current = requestAnimationFrame(animate);
-        };
+    setSimulationState(prev => ({ ...prev, isRunning: !prev.isRunning }));
+  }, []);
+
+  useEffect(() => {
+    if (simulationState.isRunning) {
+      const animate = (timestamp: number) => {
+        if (timestamp - lastUpdateRef.current > 100) {
+          setSimulationState(current => {
+            const newTime = new Date(
+              current.currentTime.getTime() + current.playSpeed * 60000
+            );
+            
+            if (current.sunset && newTime > current.sunset) {
+              return { ...current, isRunning: false, currentTime: newTime };
+            }
+            
+            const solarPos = calculateSolarPosition(newTime, latitude, longitude);
+            const shadows = calculateShadowMatrix(panels, solarPos, terrainData);
+            
+            lastUpdateRef.current = timestamp;
+            
+            return {
+              ...current,
+              currentTime: newTime,
+              solarPosition: solarPos,
+              shadowInfos: shadows
+            };
+          });
+        }
         
         animationRef.current = requestAnimationFrame(animate);
-      } else {
-        if (animationRef.current) {
-          cancelAnimationFrame(animationRef.current);
-        }
-      }
+      };
       
-      return { ...prev, isRunning: newIsRunning };
-    });
-  }, [panels, latitude, longitude, terrainData]);
+      lastUpdateRef.current = 0;
+      animationRef.current = requestAnimationFrame(animate);
+    } else {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+        animationRef.current = null;
+      }
+    }
+    
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+        animationRef.current = null;
+      }
+    };
+  }, [simulationState.isRunning, simulationState.playSpeed, panels, latitude, longitude, terrainData]);
 
   const setPlaySpeed = useCallback((speed: number) => {
     setSimulationState(prev => ({ ...prev, playSpeed: speed }));
